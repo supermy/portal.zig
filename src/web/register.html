@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>注册 - RBAC权限管理系统</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="auth-container">
+    <div class="auth-card">
+      <h1>注册账号</h1>
+      <p class="subtitle">创建您的RBAC管理系统账号</p>
+
+      <div id="registerMessage" class="message hidden"></div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="reg-username" onclick="switchTab('reg-username')">用户名注册</button>
+        <button class="tab-btn" data-tab="reg-phone" onclick="switchTab('reg-phone')">手机号注册</button>
+      </div>
+
+      <!-- 用户名注册 -->
+      <div id="tab-reg-username" class="tab-panel active">
+        <form id="usernameRegForm" onsubmit="registerByUsername(event)">
+          <div class="form-group">
+            <label for="regUsername">用户名</label>
+            <input type="text" id="regUsername" class="form-control" placeholder="请输入用户名" autocomplete="username" required>
+          </div>
+          <div class="form-group">
+            <label for="regPassword">密码</label>
+            <input type="password" id="regPassword" class="form-control" placeholder="请输入密码" autocomplete="new-password" required>
+          </div>
+          <div class="form-group">
+            <label for="regPasswordConfirm">确认密码</label>
+            <input type="password" id="regPasswordConfirm" class="form-control" placeholder="请再次输入密码" autocomplete="new-password" required>
+          </div>
+          <div class="form-group">
+            <label for="regCaptcha">验证码</label>
+            <div class="captcha-row">
+              <input type="text" id="regCaptcha" class="form-control" placeholder="请输入验证码" autocomplete="off" required>
+              <img id="regCaptchaImg" class="captcha-img" alt="验证码" onclick="refreshRegCaptcha()">
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block" id="usernameRegBtn">注册</button>
+        </form>
+      </div>
+
+      <!-- 手机号注册 -->
+      <div id="tab-reg-phone" class="tab-panel">
+        <form id="phoneRegForm" onsubmit="registerByPhone(event)">
+          <div class="form-group">
+            <label for="regPhone">手机号</label>
+            <input type="tel" id="regPhone" class="form-control" placeholder="请输入手机号" autocomplete="tel" required>
+          </div>
+          <div class="form-group">
+            <label for="regSmsCode">短信验证码</label>
+            <div class="input-row">
+              <input type="text" id="regSmsCode" class="form-control" placeholder="请输入验证码" autocomplete="one-time-code" required>
+              <button type="button" class="btn btn-outline" id="regSendSmsBtn" onclick="sendRegSmsCode()">发送验证码</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="regPhonePassword">设置密码</label>
+            <input type="password" id="regPhonePassword" class="form-control" placeholder="请设置密码" autocomplete="new-password" required>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block" id="phoneRegBtn">注册</button>
+        </form>
+      </div>
+
+      <div class="auth-footer">
+        已有账号？<a href="login.html">立即登录</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    var smsCooldown = 0;
+    var smsTimer = null;
+
+    function switchTab(tab) {
+      console.log('[Register] 切换标签页:', tab);
+      var tabs = document.querySelectorAll('.tab-btn');
+      var panels = document.querySelectorAll('.tab-panel');
+      tabs.forEach(function(t) {
+        t.classList.toggle('active', t.getAttribute('data-tab') === tab);
+      });
+      panels.forEach(function(p) {
+        p.classList.toggle('active', p.id === 'tab-' + tab);
+      });
+      hideMessage();
+    }
+
+    function showMessage(text, type) {
+      var el = document.getElementById('registerMessage');
+      el.textContent = text;
+      el.className = 'message message-' + (type || 'error');
+      el.classList.remove('hidden');
+      console.log('[Register] 消息:', type, text);
+    }
+
+    function hideMessage() {
+      var el = document.getElementById('registerMessage');
+      el.classList.add('hidden');
+    }
+
+    function refreshRegCaptcha() {
+      var img = document.getElementById('regCaptchaImg');
+      img.src = '/api/captcha?t=' + Date.now();
+      console.log('[Register] 刷新验证码');
+    }
+
+    function registerByUsername(e) {
+      e.preventDefault();
+      hideMessage();
+
+      var username = document.getElementById('regUsername').value.trim();
+      var password = document.getElementById('regPassword').value;
+      var confirm = document.getElementById('regPasswordConfirm').value;
+      var captcha = document.getElementById('regCaptcha').value.trim();
+
+      if (!username || !password) {
+        showMessage('请填写用户名和密码');
+        return;
+      }
+      if (password !== confirm) {
+        showMessage('两次输入的密码不一致');
+        return;
+      }
+      if (!captcha) {
+        showMessage('请输入验证码');
+        return;
+      }
+
+      console.log('[Register] 用户名注册请求:', username);
+
+      var btn = document.getElementById('usernameRegBtn');
+      btn.disabled = true;
+      btn.textContent = '注册中...';
+
+      fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: username, password: password, captcha: captcha })
+      })
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        console.log('[Register] 注册响应:', data);
+        if (data.ok || data.success || data.token) {
+          showMessage('注册成功！正在跳转到登录页...', 'success');
+          if (data.token) {
+            localStorage.setItem('session_token', data.token);
+            if (data.csrf_token) {
+              localStorage.setItem('csrf_token', data.csrf_token);
+            }
+            setTimeout(function() { window.location.href = 'index.html'; }, 1500);
+          } else {
+            setTimeout(function() { window.location.href = 'login.html'; }, 1500);
+          }
+        } else {
+          showMessage(data.error || data.message || '注册失败');
+          refreshRegCaptcha();
+        }
+      })
+      .catch(function(err) {
+        console.error('[Register] 注册请求失败:', err);
+        showMessage('网络错误，请稍后重试');
+        refreshRegCaptcha();
+      })
+      .finally(function() {
+        btn.disabled = false;
+        btn.textContent = '注册';
+      });
+    }
+
+    function registerByPhone(e) {
+      e.preventDefault();
+      hideMessage();
+
+      var phone = document.getElementById('regPhone').value.trim();
+      var code = document.getElementById('regSmsCode').value.trim();
+      var password = document.getElementById('regPhonePassword').value;
+
+      if (!phone || !code || !password) {
+        showMessage('请填写所有字段');
+        return;
+      }
+
+      console.log('[Register] 手机号注册请求:', phone);
+
+      var btn = document.getElementById('phoneRegBtn');
+      btn.disabled = true;
+      btn.textContent = '注册中...';
+
+      fetch('/api/auth/register/phone', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: phone, code: code, password: password })
+      })
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        console.log('[Register] 手机注册响应:', data);
+        if (data.ok || data.success || data.token) {
+          showMessage('注册成功！正在跳转到登录页...', 'success');
+          if (data.token) {
+            localStorage.setItem('session_token', data.token);
+            if (data.csrf_token) {
+              localStorage.setItem('csrf_token', data.csrf_token);
+            }
+            setTimeout(function() { window.location.href = 'index.html'; }, 1500);
+          } else {
+            setTimeout(function() { window.location.href = 'login.html'; }, 1500);
+          }
+        } else {
+          showMessage(data.error || data.message || '注册失败');
+        }
+      })
+      .catch(function(err) {
+        console.error('[Register] 手机注册请求失败:', err);
+        showMessage('网络错误，请稍后重试');
+      })
+      .finally(function() {
+        btn.disabled = false;
+        btn.textContent = '注册';
+      });
+    }
+
+    function sendRegSmsCode() {
+      var phone = document.getElementById('regPhone').value.trim();
+      if (!phone) {
+        showMessage('请先输入手机号');
+        return;
+      }
+      if (smsCooldown > 0) return;
+
+      console.log('[Register] 发送短信验证码:', phone);
+      var btn = document.getElementById('regSendSmsBtn');
+      btn.disabled = true;
+
+      fetch('/api/auth/sms/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: phone, purpose: 'register' })
+      })
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        console.log('[Register] 短信发送响应:', data);
+        if (data.ok || data.success) {
+          showMessage('验证码已发送', 'success');
+          startSmsCooldown();
+        } else {
+          showMessage(data.error || data.message || '发送失败');
+          btn.disabled = false;
+        }
+      })
+      .catch(function(err) {
+        console.error('[Register] 短信发送失败:', err);
+        showMessage('网络错误，请稍后重试');
+        btn.disabled = false;
+      });
+    }
+
+    function startSmsCooldown() {
+      smsCooldown = 60;
+      var btn = document.getElementById('regSendSmsBtn');
+      btn.disabled = true;
+      btn.textContent = smsCooldown + 's';
+      smsTimer = setInterval(function() {
+        smsCooldown--;
+        if (smsCooldown <= 0) {
+          clearInterval(smsTimer);
+          btn.disabled = false;
+          btn.textContent = '发送验证码';
+        } else {
+          btn.textContent = smsCooldown + 's';
+        }
+      }, 1000);
+    }
+
+    // 初始化验证码
+    refreshRegCaptcha();
+  </script>
+</body>
+</html>

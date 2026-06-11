@@ -1,0 +1,7 @@
+.zig-cache/
+zig-out/
+*.db/
+*.log
+node_modules/
+package-lock.json
+.DS_Store
