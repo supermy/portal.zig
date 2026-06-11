@@ -32,6 +32,7 @@ const c = @cImport({
     @cInclude("event2/http.h");
     @cInclude("event2/buffer.h");
     @cInclude("event2/keyvalq_struct.h");
+    @cInclude("event2/dns.h");
 });
 
 extern "c" fn fopen(path: [*:0]const u8, mode: [*:0]const u8) ?*anyopaque;
@@ -414,6 +415,170 @@ pub const HttpServer = struct {
         return self.rbac.checkPermission(self.allocator, user_id, resource, action) catch return false;
     }
 
+    /// 反向代理回调：上游响应到达时写回原始请求
+    fn onProxyResponse(proxy_req: ?*c.evhttp_request, arg: ?*anyopaque) callconv(.c) void {
+        const original_req: *c.evhttp_request = @ptrCast(@alignCast(arg orelse return));
+        const proxy = proxy_req orelse {
+            sendErrorResponse(original_req, 502, "upstream error");
+            return;
+        };
+
+        const status = c.evhttp_request_get_response_code(proxy);
+
+        // 复制响应头
+        const proxy_input_headers = c.evhttp_request_get_input_headers(proxy);
+        const original_output_headers = c.evhttp_request_get_output_headers(original_req);
+
+        // 复制关键响应头
+        const ct = c.evhttp_find_header(proxy_input_headers, "Content-Type");
+        if (ct != null) {
+            _ = c.evhttp_add_header(original_output_headers, "Content-Type", ct);
+        }
+
+        // 复制响应体
+        const proxy_input_buffer = c.evhttp_request_get_input_buffer(proxy);
+        const original_output_buffer = c.evhttp_request_get_output_buffer(original_req);
+        if (proxy_input_buffer != null and original_output_buffer != null) {
+            _ = c.evbuffer_add_buffer(original_output_buffer, proxy_input_buffer);
+        }
+
+        // 发送响应
+        _ = c.evhttp_send_reply(original_req, status, null, original_output_buffer);
+    }
+
+    /// 异步反向代理：检查路径是否匹配菜单的 path 且配置了 external_url
+    /// 若匹配则进行认证+权限校验，通过后使用 libevent evhttp_connection 异步转发
+    fn tryReverseProxyAsync(self: *Self, req: *c.evhttp_request, ctx: *RequestContext) bool {
+        // 规范化路径
+        const norm_path = url_mod.normalize(self.allocator, ctx.path) catch return false;
+        defer self.allocator.free(norm_path);
+
+        // 遍历 menu_tree 查找 path 匹配的菜单
+        var iter = self.store.iterator(.menu_tree) catch return false;
+        defer iter.deinit();
+
+        iter.seekToFirst();
+        while (iter.valid()) {
+            const key_slice = iter.key() catch {
+                iter.next();
+                continue;
+            };
+            defer self.allocator.free(key_slice);
+            const val_slice = iter.value() catch {
+                iter.next();
+                continue;
+            };
+            defer self.allocator.free(val_slice);
+
+            const node = menu_mod.MenuNode.fromJson(self.allocator, val_slice) catch {
+                iter.next();
+                continue;
+            };
+            defer node.deinit(self.allocator);
+
+            if (node.path) |path| {
+                if (std.mem.eql(u8, path, norm_path)) {
+                    if (node.external_url) |ext_url| {
+                        // 认证
+                        const session = self.requireAuth(ctx) orelse {
+                            sendErrorResponse(req, 401, "unauthorized");
+                            return true;
+                        };
+                        defer session.deinit(self.allocator);
+
+                        // 权限校验：以菜单 path 作为 resource，HTTP method 作为 action
+                        if (!self.requirePermission(session.user_id, norm_path, ctx.method)) {
+                            sendErrorResponse(req, 403, "forbidden");
+                            return true;
+                        }
+
+                        // 解析 external_url
+                        var host: []const u8 = undefined;
+                        var port: u16 = 80;
+                        var upstream_path: []const u8 = "/";
+
+                        if (std.mem.startsWith(u8, ext_url, "http://")) {
+                            const rest = ext_url[7..];
+                            const path_idx = std.mem.indexOf(u8, rest, "/") orelse rest.len;
+                            const host_port = rest[0..path_idx];
+                            if (path_idx < rest.len) {
+                                upstream_path = rest[path_idx..];
+                            }
+                            const port_idx = std.mem.indexOf(u8, host_port, ":");
+                            if (port_idx) |pi| {
+                                host = host_port[0..pi];
+                                port = std.fmt.parseInt(u16, host_port[pi + 1 ..], 10) catch 80;
+                            } else {
+                                host = host_port;
+                            }
+                        } else {
+                            sendErrorResponse(req, 502, "only http:// supported");
+                            return true;
+                        }
+
+                        const host_z = self.allocator.dupeZ(u8, host) catch {
+                            sendErrorResponse(req, 502, "oom");
+                            return true;
+                        };
+                        defer self.allocator.free(host_z);
+
+                        const path_z = self.allocator.dupeZ(u8, upstream_path) catch {
+                            sendErrorResponse(req, 502, "oom");
+                            return true;
+                        };
+                        defer self.allocator.free(path_z);
+
+                        // 创建 libevent 连接并发起异步请求
+                        const conn = c.evhttp_connection_base_new(self.event_base, null, host_z, port);
+                        if (conn == null) {
+                            sendErrorResponse(req, 502, "upstream connection failed");
+                            return true;
+                        }
+
+                        const proxy_req = c.evhttp_request_new(onProxyResponse, @ptrCast(req));
+                        if (proxy_req == null) {
+                            c.evhttp_connection_free(conn);
+                            sendErrorResponse(req, 502, "upstream request failed");
+                            return true;
+                        }
+
+                        // 复制原始请求头到代理请求
+                        const proxy_output_headers = c.evhttp_request_get_output_headers(proxy_req);
+                        var header_it = ctx.headers.iterator();
+                        while (header_it.next()) |entry| {
+                            if (std.mem.eql(u8, entry.key_ptr.*, "Host")) continue;
+                            _ = c.evhttp_add_header(proxy_output_headers, entry.key_ptr.*.ptr, entry.value_ptr.*.ptr);
+                        }
+
+                        // 转换 HTTP 方法
+                        const evhttp_cmd: c_uint = switch (ctx.method[0]) {
+                            'G' => c.EVHTTP_REQ_GET,
+                            'P' => if (ctx.method.len > 1 and ctx.method[1] == 'O') c.EVHTTP_REQ_POST else if (ctx.method.len > 1 and ctx.method[1] == 'U') c.EVHTTP_REQ_PUT else if (ctx.method.len > 1 and ctx.method[1] == 'A') c.EVHTTP_REQ_PATCH else c.EVHTTP_REQ_GET,
+                            'D' => c.EVHTTP_REQ_DELETE,
+                            'H' => c.EVHTTP_REQ_HEAD,
+                            'O' => c.EVHTTP_REQ_OPTIONS,
+                            else => c.EVHTTP_REQ_GET,
+                        };
+
+                        // 复制请求体
+                        if (ctx.body.len > 0) {
+                            const proxy_output_buffer = c.evhttp_request_get_output_buffer(proxy_req);
+                            if (proxy_output_buffer != null) {
+                                _ = c.evbuffer_add(proxy_output_buffer, ctx.body.ptr, ctx.body.len);
+                            }
+                        }
+
+                        // 发起异步请求
+                        _ = c.evhttp_make_request(conn, proxy_req, evhttp_cmd, path_z);
+                        return true;
+                    }
+                }
+            }
+            iter.next();
+        }
+        return false;
+    }
+
     // ── 默认路由注册 ─────────────────────────────────────────
 
     /// 注册所有内置 API 路由
@@ -467,19 +632,17 @@ pub const HttpServer = struct {
         try self.registerRoute("GET", "/dashboard", handleDashboardPage);
         try self.registerRoute("GET", "/report", handleReportPage);
         try self.registerRoute("GET", "/settings", handleSettingsPage);
+
+        // 数据库原始数据查看（仅 admin）
+        try self.registerRoute("GET", "/api/admin/db-data", handleListDbData);
     }
 
     // ── libevent 请求回调 ────────────────────────────────────
 
-    /// evhttp 通用回调：解析请求、分发路由、写回响应
+    /// evhttp 通用回调：解析请求、尝试反向代理、分发路由、写回响应
     fn onRequestCallback(req: ?*c.evhttp_request, arg: ?*anyopaque) callconv(.c) void {
         const server: *Self = @ptrCast(@alignCast(arg orelse return));
         const request = req orelse return;
-
-        var response_owned: ?HttpResponse = null;
-        defer {
-            if (response_owned) |*resp| resp.deinit(server.allocator);
-        }
 
         // 解析请求上下文
         var ctx = parseRequest(server.allocator, request) catch {
@@ -487,6 +650,16 @@ pub const HttpServer = struct {
             return;
         };
         defer ctx.deinit(server.allocator);
+
+        // 尝试反向代理（菜单 external_url）
+        if (server.tryReverseProxyAsync(request, &ctx)) {
+            return; // 已发起异步代理请求
+        }
+
+        var response_owned: ?HttpResponse = null;
+        defer {
+            if (response_owned) |*resp| resp.deinit(server.allocator);
+        }
 
         // 尝试分发到 API 路由
         const dispatch_result = server.dispatch(&ctx) catch |err| {
@@ -1016,6 +1189,77 @@ fn handleDashboardPage(server: *HttpServer, ctx: *RequestContext) anyerror!HttpR
         return HttpResponse.error_json(server.allocator, 403, "forbidden");
     }
     return HttpResponse.json(server.allocator, 200, .{ .object = .{} });
+}
+
+fn handleListDbData(server: *HttpServer, ctx: *RequestContext) anyerror!HttpResponse {
+    const session = server.requireAuth(ctx) orelse {
+        return HttpResponse.error_json(server.allocator, 401, "unauthorized");
+    };
+    defer session.deinit(server.allocator);
+
+    // 仅 admin 可访问
+    const is_admin = blk: {
+        const user_json = server.store.get(.users, session.user_id) catch break :blk false;
+        if (user_json) |data| {
+            defer server.allocator.free(data);
+            const user = auth_mod.User.fromJson(server.allocator, data) catch break :blk false;
+            defer user.deinit(server.allocator);
+            if (user.username) |uname| {
+                break :blk std.mem.eql(u8, uname, "admin");
+            }
+        }
+        break :blk false;
+    };
+    if (!is_admin) {
+        return HttpResponse.error_json(server.allocator, 403, "admin only");
+    }
+
+    const cf_param = if (ctx.params.get("cf")) |v| v else "users";
+
+    const cf_index: store_mod.CfIndex = switch (std.meta.stringToEnum(store_mod.CfIndex, cf_param) orelse .users) {
+        inline else => |tag| tag,
+    };
+
+    var iter = try server.store.iterator(cf_index);
+    defer iter.deinit();
+
+    var items: std.ArrayList(json_mod.JsonValue) = .empty;
+    defer {
+        for (items.items) |*it| it.deinit(server.allocator);
+        items.deinit(server.allocator);
+    }
+
+    iter.seekToFirst();
+    var count: usize = 0;
+    const limit = 200;
+    while (iter.valid() and count < limit) : (count += 1) {
+        const key_slice = try iter.key();
+        defer server.allocator.free(key_slice);
+        const val_slice = try iter.value();
+        defer server.allocator.free(val_slice);
+
+        var obj: json_mod.JsonObject = .{};
+        const k_key = try server.allocator.dupe(u8, "key");
+        const v_key = try server.allocator.dupe(u8, "value");
+        const v_raw = try server.allocator.dupe(u8, "raw");
+
+        try obj.put(server.allocator, k_key, .{ .string = try server.allocator.dupe(u8, key_slice) });
+        try obj.put(server.allocator, v_key, .{ .string = try server.allocator.dupe(u8, val_slice) });
+        try obj.put(server.allocator, v_raw, .{ .bool = false });
+
+        try items.append(server.allocator, .{ .object = obj });
+        iter.next();
+    }
+
+    var result_obj: json_mod.JsonObject = .{};
+    const cf_key = try server.allocator.dupe(u8, "cf");
+    const count_key = try server.allocator.dupe(u8, "count");
+    const items_key = try server.allocator.dupe(u8, "items");
+    try result_obj.put(server.allocator, cf_key, .{ .string = try server.allocator.dupe(u8, cf_param) });
+    try result_obj.put(server.allocator, count_key, .{ .integer = @intCast(items.items.len) });
+    try result_obj.put(server.allocator, items_key, .{ .array = items });
+
+    return HttpResponse.json(server.allocator, 200, .{ .object = result_obj });
 }
 
 fn handleReportPage(server: *HttpServer, ctx: *RequestContext) anyerror!HttpResponse {

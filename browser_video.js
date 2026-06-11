@@ -283,33 +283,39 @@ async function adminSetupScene(page, deviceName) {
 
   await showOverlay(page, '用户A / 用户B 创建成功', 1500);
 
-  // === Assign roles to users ===
+  // === View user list ===
+  await showOverlay(page, '查看用户列表', 2000);
+  await page.waitForTimeout(1500);
+
+  // === Assign roles to users via page UI ===
   await showOverlay(page, '8. 给用户分配角色', 2000);
+
+  // Assign role A to user A
   if (userAInfo && userAInfo.user_id) {
-    await page.evaluate(async (args) => {
-      await fetch('/api/users/' + args.uid + '/roles', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + localStorage.getItem('session_token')
-        },
-        body: JSON.stringify({ role_id: args.rid })
-      });
-    }, { uid: userAInfo.user_id, rid: 'role_a_' + U });
-    await showOverlay(page, '用户A ← 角色A', 1200);
+    await page.evaluate((uid) => App.showUserRoles(uid), userAInfo.user_id);
+    await page.waitForTimeout(800);
+    await page.evaluate(() => {
+      var cb = document.querySelector('#userRoleList input[value^="role_a_"]');
+      if (cb) cb.checked = true;
+    });
+    await page.waitForTimeout(400);
+    await page.evaluate((uid) => App.submitUserRoles(uid), userAInfo.user_id);
+    await waitForToast(page, '成功');
+    await showOverlay(page, '用户A ← 角色A', 1500);
   }
+
+  // Assign role B to user B
   if (userBInfo && userBInfo.user_id) {
-    await page.evaluate(async (args) => {
-      await fetch('/api/users/' + args.uid + '/roles', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + localStorage.getItem('session_token')
-        },
-        body: JSON.stringify({ role_id: args.rid })
-      });
-    }, { uid: userBInfo.user_id, rid: 'role_b_' + U });
-    await showOverlay(page, '用户B ← 角色B', 1200);
+    await page.evaluate((uid) => App.showUserRoles(uid), userBInfo.user_id);
+    await page.waitForTimeout(800);
+    await page.evaluate(() => {
+      var cb = document.querySelector('#userRoleList input[value^="role_b_"]');
+      if (cb) cb.checked = true;
+    });
+    await page.waitForTimeout(400);
+    await page.evaluate((uid) => App.submitUserRoles(uid), userBInfo.user_id);
+    await waitForToast(page, '成功');
+    await showOverlay(page, '用户B ← 角色B', 1500);
   }
 
   await showOverlay(page, '配置完成！', 2000);

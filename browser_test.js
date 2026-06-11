@@ -91,15 +91,15 @@ async function runTests() {
   await page.waitForSelector('button[data-menu-id="menu_dashboard"]', { timeout: 5000 });
   await page.evaluate(() => document.querySelector('button[data-menu-id="menu_dashboard"]').click());
   await page.waitForTimeout(500);
-  await page.waitForFunction(() => {
+  const toastHandle1 = await page.waitForFunction(() => {
     const t = document.querySelector('.toast');
-    return t && (t.textContent.includes('成功') || t.textContent.includes('权限') || t.textContent.includes('失败'));
+    if (t && (t.textContent.includes('成功') || t.textContent.includes('权限') || t.textContent.includes('失败'))) {
+      return t.textContent;
+    }
+    return null;
   }, { timeout: 5000 });
-  const toastText1 = await page.evaluate(() => {
-    const t = document.querySelector('.toast');
-    return t ? t.textContent : '';
-  });
-  check('usera: click dashboard shows success toast', toastText1.includes('成功'));
+  const toastText1 = await toastHandle1.jsonValue();
+  check('usera: click dashboard shows success toast', (toastText1 || '').includes('成功'));
 
   // === Test 5: usera accesses unauthorized path /report via API returns 403 ===
   const respStatus = await page.evaluate(async () => {
@@ -115,15 +115,15 @@ async function runTests() {
   await page.waitForSelector('button[data-menu-id="menu_report"]', { timeout: 5000 });
   await page.evaluate(() => document.querySelector('button[data-menu-id="menu_report"]').click());
   await page.waitForTimeout(500);
-  await page.waitForFunction(() => {
+  const toastHandle2 = await page.waitForFunction(() => {
     const t = document.querySelector('.toast');
-    return t && (t.textContent.includes('成功') || t.textContent.includes('权限') || t.textContent.includes('失败'));
+    if (t && (t.textContent.includes('成功') || t.textContent.includes('权限') || t.textContent.includes('失败'))) {
+      return t.textContent;
+    }
+    return null;
   }, { timeout: 5000 });
-  const toastText2 = await page.evaluate(() => {
-    const t = document.querySelector('.toast');
-    return t ? t.textContent : '';
-  });
-  check('userb: click report shows success toast', toastText2.includes('成功'));
+  const toastText2 = await toastHandle2.jsonValue();
+  check('userb: click report shows success toast', (toastText2 || '').includes('成功'));
 
   await browser.close();
 

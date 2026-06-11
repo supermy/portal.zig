@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.2] - 2026-06-12
+
+### Added
+
+- **menu.zig**: MenuNode 新增 `external_url` 字段，支持为菜单配置上游服务地址
+- **server.zig**: 基于 libevent `evhttp_connection` 实现异步反向代理；当请求路径匹配菜单 path 且菜单配置了 `external_url` 时，自动进行认证+权限校验，通过后异步转发到上游服务
+- **server.zig**: 新增 `/api/admin/db-data` 接口（仅 admin），支持按列族查看 RocksDB 原始数据
+- **web/app.js**: 菜单创建/编辑表单新增「反向代理地址」输入框，支持配置 `external_url`
+- **web/app.js**: 新增「数据库」导航视图，通过 `/api/admin/db-data` 展示 RocksDB 各列族的 key-value 数据
+- **web/index.html**: 侧边栏新增「数据库」导航按钮
+- **browser_video.js**: 视频增加用户列表查看、用户角色配置页面操作展示
+
 ## [0.2.1] - 2026-06-11
 
 ### Added

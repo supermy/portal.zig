@@ -51,6 +51,7 @@ pub const MenuNode = struct {
     sort_order: u32,
     enabled: bool,
     permission_id: ?[]const u8,
+    external_url: ?[]const u8,
     children: ManagedList(MenuNode),
 
     pub fn toJson(self: MenuNode, allocator: std.mem.Allocator) ![]const u8 {
@@ -78,6 +79,11 @@ pub const MenuNode = struct {
             try root_map.put(allocator, try allocator.dupe(u8, "permission_id"), .{ .string = try allocator.dupe(u8, perm_id) });
         } else {
             try root_map.put(allocator, try allocator.dupe(u8, "permission_id"), .null);
+        }
+        if (self.external_url) |url| {
+            try root_map.put(allocator, try allocator.dupe(u8, "external_url"), .{ .string = try allocator.dupe(u8, url) });
+        } else {
+            try root_map.put(allocator, try allocator.dupe(u8, "external_url"), .null);
         }
         const root: json_mod.JsonValue = .{ .object = root_map };
         defer root.deinit(allocator);
@@ -109,6 +115,11 @@ pub const MenuNode = struct {
             try root_map.put(allocator, try allocator.dupe(u8, "permission_id"), .{ .string = try allocator.dupe(u8, perm_id) });
         } else {
             try root_map.put(allocator, try allocator.dupe(u8, "permission_id"), .null);
+        }
+        if (self.external_url) |url| {
+            try root_map.put(allocator, try allocator.dupe(u8, "external_url"), .{ .string = try allocator.dupe(u8, url) });
+        } else {
+            try root_map.put(allocator, try allocator.dupe(u8, "external_url"), .null);
         }
         var children_arr: std.ArrayList(json_mod.JsonValue) = .empty;
         for (self.children.items) |child| {
@@ -169,6 +180,12 @@ pub const MenuNode = struct {
             break :blk pv.asString();
         } else null;
 
+        const external_url_val = root.getObjectKey("external_url");
+        const external_url: ?[]const u8 = if (external_url_val) |pv| blk: {
+            if (pv == .null) break :blk null;
+            break :blk pv.asString();
+        } else null;
+
         return MenuNode{
             .id = try allocator.dupe(u8, id),
             .parent_id = if (parent_id) |p| try allocator.dupe(u8, p) else null,
@@ -178,6 +195,7 @@ pub const MenuNode = struct {
             .sort_order = sort_order,
             .enabled = enabled,
             .permission_id = if (permission_id) |p| try allocator.dupe(u8, p) else null,
+            .external_url = if (external_url) |p| try allocator.dupe(u8, p) else null,
             .children = ManagedList(MenuNode).init(allocator),
         };
     }
@@ -189,6 +207,7 @@ pub const MenuNode = struct {
         if (self.path) |p| allocator.free(p);
         if (self.icon) |i| allocator.free(i);
         if (self.permission_id) |p| allocator.free(p);
+        if (self.external_url) |p| allocator.free(p);
         for (self.children.items) |child| {
             child.deinit(allocator);
         }
@@ -215,6 +234,7 @@ pub const MenuTree = struct {
             if (node.path) |p| allocator.free(p);
             if (node.icon) |i| allocator.free(i);
             if (node.permission_id) |pid| allocator.free(pid);
+            if (node.external_url) |url| allocator.free(url);
             node.children.deinit();
         }
         self.nodes.deinit();
@@ -446,6 +466,7 @@ pub const MenuEngine = struct {
             .sort_order = new_sort_order,
             .enabled = node.enabled,
             .permission_id = node.permission_id,
+            .external_url = node.external_url,
             .children = ManagedList(MenuNode).init(allocator),
         };
         node.children.deinit();
@@ -483,6 +504,7 @@ pub const MenuEngine = struct {
             .sort_order = node.sort_order,
             .enabled = node.enabled,
             .permission_id = try allocator.dupe(u8, permission_id),
+            .external_url = node.external_url,
             .children = ManagedList(MenuNode).init(allocator),
         };
         node.children.deinit();
@@ -514,6 +536,7 @@ pub const MenuEngine = struct {
             .sort_order = node.sort_order,
             .enabled = node.enabled,
             .permission_id = null,
+            .external_url = node.external_url,
             .children = ManagedList(MenuNode).init(allocator),
         };
         node.children.deinit();
@@ -676,6 +699,7 @@ fn cloneNode(allocator: std.mem.Allocator, node: MenuNode) !MenuNode {
         .sort_order = node.sort_order,
         .enabled = node.enabled,
         .permission_id = if (node.permission_id) |p| try allocator.dupe(u8, p) else null,
+        .external_url = if (node.external_url) |p| try allocator.dupe(u8, p) else null,
         .children = ManagedList(MenuNode).init(allocator),
     };
 }
@@ -736,6 +760,7 @@ test "MenuNode: toJson and fromJson round-trip" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = "perm:view_home",
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const json_data = try node.toJson(allocator);
@@ -766,6 +791,7 @@ test "MenuNode: toJson with null optional fields" {
         .sort_order = 10,
         .enabled = false,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const json_data = try node.toJson(allocator);
@@ -796,6 +822,7 @@ test "MenuEngine: createNode and getNode" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const created = try engine.createNode(allocator, node);
@@ -822,6 +849,7 @@ test "MenuEngine: createNode with parent" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const created_parent = try engine.createNode(allocator, parent);
@@ -835,6 +863,7 @@ test "MenuEngine: createNode with parent" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const created_child = try engine.createNode(allocator, child);
@@ -859,6 +888,7 @@ test "MenuEngine: createNode rejects non-existent parent" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const result = engine.createNode(allocator, child);
@@ -880,6 +910,7 @@ test "MenuEngine: createNode rejects duplicate id" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const created1 = try engine.createNode(allocator, node1);
@@ -893,6 +924,7 @@ test "MenuEngine: createNode rejects duplicate id" {
         .sort_order = 2,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const result = engine.createNode(allocator, node2);
@@ -914,6 +946,7 @@ test "MenuEngine: updateNode" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const created = try engine.createNode(allocator, node);
@@ -927,6 +960,7 @@ test "MenuEngine: updateNode" {
         .sort_order = 5,
         .enabled = false,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const updated = try engine.updateNode(allocator, updated_node);
@@ -955,6 +989,7 @@ test "MenuEngine: deleteNode with descendants" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const c1 = try engine.createNode(allocator, root);
@@ -968,6 +1003,7 @@ test "MenuEngine: deleteNode with descendants" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const c2 = try engine.createNode(allocator, child);
@@ -981,6 +1017,7 @@ test "MenuEngine: deleteNode with descendants" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const c3 = try engine.createNode(allocator, gc);
@@ -1006,6 +1043,7 @@ test "MenuEngine: getChildren sorted by sort_order" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const cp = try engine.createNode(allocator, parent);
@@ -1023,6 +1061,7 @@ test "MenuEngine: getChildren sorted by sort_order" {
             .sort_order = sort_orders[i],
             .enabled = true,
             .permission_id = null,
+            .external_url = null,
             .children = ManagedList(MenuNode).init(allocator),
         };
         const created = try engine.createNode(allocator, child);
@@ -1054,6 +1093,7 @@ test "MenuEngine: cycle detection" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const ca = try engine.createNode(allocator, node_a);
@@ -1067,6 +1107,7 @@ test "MenuEngine: cycle detection" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const cb = try engine.createNode(allocator, node_b);
@@ -1095,6 +1136,7 @@ test "MenuEngine: depth limit enforcement" {
             .sort_order = 1,
             .enabled = true,
             .permission_id = null,
+            .external_url = null,
             .children = ManagedList(MenuNode).init(allocator),
         };
         const created = try engine.createNode(allocator, node);
@@ -1112,6 +1154,7 @@ test "MenuEngine: depth limit enforcement" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     defer {
@@ -1139,6 +1182,7 @@ test "MenuEngine: getNodeDepth" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const c_root = try engine.createNode(allocator, root);
@@ -1152,6 +1196,7 @@ test "MenuEngine: getNodeDepth" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const c_mid = try engine.createNode(allocator, mid);
@@ -1165,6 +1210,7 @@ test "MenuEngine: getNodeDepth" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const c_leaf = try engine.createNode(allocator, leaf);
@@ -1189,6 +1235,7 @@ test "MenuEngine: moveNode" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const c_root_a = try engine.createNode(allocator, root_a);
@@ -1202,6 +1249,7 @@ test "MenuEngine: moveNode" {
         .sort_order = 2,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const c_root_b = try engine.createNode(allocator, root_b);
@@ -1215,6 +1263,7 @@ test "MenuEngine: moveNode" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const c_child = try engine.createNode(allocator, child);
@@ -1243,6 +1292,7 @@ test "MenuEngine: moveNode rejects cycle" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const c_parent = try engine.createNode(allocator, parent);
@@ -1256,6 +1306,7 @@ test "MenuEngine: moveNode rejects cycle" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const c_child = try engine.createNode(allocator, child);
@@ -1280,6 +1331,7 @@ test "MenuEngine: bindPermission and unbindPermission" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const c_node = try engine.createNode(allocator, node);
@@ -1314,6 +1366,7 @@ test "MenuEngine: bindPermission rejects non-existent permission" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const c_node2 = try engine.createNode(allocator, node);
@@ -1345,6 +1398,7 @@ test "MenuEngine: getFullTree builds nested structure" {
             .sort_order = tn.sort_order,
             .enabled = true,
             .permission_id = null,
+            .external_url = null,
             .children = ManagedList(MenuNode).init(allocator),
         };
         const created = try engine.createNode(allocator, node);
@@ -1377,6 +1431,7 @@ test "MenuNode: toJsonWithChildren" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     });
     const parent = MenuNode{
@@ -1388,6 +1443,7 @@ test "MenuNode: toJsonWithChildren" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = child_list,
     };
     defer parent.children.deinit();
@@ -1421,6 +1477,7 @@ test "MenuEngine: updateNode not found" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     try std.testing.expectError(MenuError.NodeNotFound, engine.updateNode(allocator, node));
@@ -1441,6 +1498,7 @@ test "MenuEngine: updateNode rejects self-parent" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const created = try engine.createNode(allocator, node);
@@ -1454,6 +1512,7 @@ test "MenuEngine: updateNode rejects self-parent" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     try std.testing.expectError(MenuError.CycleDetected, engine.updateNode(allocator, bad));
@@ -1482,6 +1541,7 @@ test "pruneTree: removes leaf without permission" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = try allocator.dupe(u8, "perm_a"),
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     });
     try children.append(MenuNode{
@@ -1493,6 +1553,7 @@ test "pruneTree: removes leaf without permission" {
         .sort_order = 2,
         .enabled = true,
         .permission_id = try allocator.dupe(u8, "perm_c"),
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     });
     var nodes = ManagedList(MenuNode).init(allocator);
@@ -1505,6 +1566,7 @@ test "pruneTree: removes leaf without permission" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = children,
     });
     defer {
@@ -1531,6 +1593,7 @@ test "pruneTree: removes empty parent" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = try allocator.dupe(u8, "perm_x"),
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     });
     var nodes = ManagedList(MenuNode).init(allocator);
@@ -1543,6 +1606,7 @@ test "pruneTree: removes empty parent" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = children,
     });
     defer {
@@ -1578,6 +1642,7 @@ test "MenuEngine: moveNode depth limit" {
             .sort_order = 1,
             .enabled = true,
             .permission_id = null,
+            .external_url = null,
             .children = ManagedList(MenuNode).init(allocator),
         };
         const created = try engine.createNode(allocator, node);
@@ -1597,6 +1662,7 @@ test "MenuEngine: moveNode depth limit" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const c_leaf = try engine.createNode(allocator, leaf);
@@ -1631,6 +1697,7 @@ test "MenuEngine: updateNode depth limit" {
             .sort_order = 1,
             .enabled = true,
             .permission_id = null,
+            .external_url = null,
             .children = ManagedList(MenuNode).init(allocator),
         };
         const created = try engine.createNode(allocator, node);
@@ -1650,6 +1717,7 @@ test "MenuEngine: updateNode depth limit" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     const c_leaf = try engine.createNode(allocator, leaf);
@@ -1664,6 +1732,7 @@ test "MenuEngine: updateNode depth limit" {
         .sort_order = 1,
         .enabled = true,
         .permission_id = null,
+        .external_url = null,
         .children = ManagedList(MenuNode).init(allocator),
     };
     defer {

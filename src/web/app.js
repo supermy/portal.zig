@@ -184,6 +184,7 @@
       case 'menus': renderMenus(area); break;
       case 'users': renderUsers(area); break;
       case 'audit': renderAudit(area); break;
+      case 'dbdata': renderDbData(area); break;
       case 'help': renderHelp(area); break;
       default:
         area.innerHTML = '<div class="permission-denied"><div class="icon">&#9888;</div><h3>未知页面</h3><p>请检查导航链接</p></div>';
@@ -720,6 +721,7 @@
     body += '<div class="form-group"><label>路径</label><input type="text" class="form-control" id="menuPath" placeholder="/path"></div>';
     body += '<div class="form-group"><label>图标</label><input type="text" class="form-control" id="menuIcon" placeholder="图标名称"></div>';
     body += '<div class="form-group"><label>排序</label><input type="number" class="form-control" id="menuSort" value="0"></div>';
+    body += '<div class="form-group"><label>反向代理地址</label><input type="text" class="form-control" id="menuExternalUrl" placeholder="http://upstream:port/path"></div>';
     if (parentId) {
       body += '<div class="form-group"><label>父菜单ID</label><input type="text" class="form-control" id="menuParentId" value="' + parentId + '" readonly></div>';
     } else {
@@ -737,9 +739,10 @@
     var path = document.getElementById('menuPath').value.trim();
     var icon = document.getElementById('menuIcon').value.trim();
     var sort = document.getElementById('menuSort').value;
+    var externalUrl = document.getElementById('menuExternalUrl').value.trim();
     var parentId = document.getElementById('menuParentId').value.trim();
     if (!id || !name) { showToast('请输入菜单ID和名称', 'error'); return; }
-    var data = { id: id, name: name, path: path || null, icon: icon || null, sort_order: parseInt(sort || '0', 10), enabled: true, permission_id: null };
+    var data = { id: id, name: name, path: path || null, icon: icon || null, sort_order: parseInt(sort || '0', 10), enabled: true, permission_id: null, external_url: externalUrl || null };
     if (parentId) data.parent_id = parentId;
     else data.parent_id = null;
     console.log('[Menus] 提交创建菜单:', data);
@@ -762,6 +765,7 @@
       body += '<div class="form-group"><label>路径</label><input type="text" class="form-control" id="editMenuPath" value="' + escapeHtml(menu.path || '') + '"></div>';
       body += '<div class="form-group"><label>图标</label><input type="text" class="form-control" id="editMenuIcon" value="' + escapeHtml(menu.icon || '') + '"></div>';
       body += '<div class="form-group"><label>排序</label><input type="number" class="form-control" id="editMenuSort" value="' + (menu.sort || 0) + '"></div>';
+      body += '<div class="form-group"><label>反向代理地址</label><input type="text" class="form-control" id="editMenuExternalUrl" value="' + escapeHtml(menu.external_url || '') + '" placeholder="http://upstream:port/path"></div>';
       body += '<div class="form-group"><label>父菜单ID</label><input type="number" class="form-control" id="editMenuParentId" value="' + (menu.parent_id || '') + '" placeholder="留空表示顶级菜单"></div>';
       body += '</form>';
       var footer = '<button class="btn btn-outline" onclick="App.closeModal()">取消</button>';
@@ -775,8 +779,9 @@
     var path = document.getElementById('editMenuPath').value.trim();
     var icon = document.getElementById('editMenuIcon').value.trim();
     var sort = document.getElementById('editMenuSort').value;
+    var externalUrl = document.getElementById('editMenuExternalUrl').value.trim();
     var parentId = document.getElementById('editMenuParentId').value.trim();
-    var data = { name: name, path: path || null, icon: icon || null, sort_order: parseInt(sort || '0', 10) };
+    var data = { name: name, path: path || null, icon: icon || null, sort_order: parseInt(sort || '0', 10), external_url: externalUrl || null };
     if (parentId) data.parent_id = parentId;
     else data.parent_id = null;
     console.log('[Menus] 提交编辑菜单:', id, data);
@@ -1020,6 +1025,51 @@
     });
   }
 
+  // ===== DB Data =====
+  function renderDbData(area) {
+    console.log('[DbData] 加载数据库原始数据');
+    var cf = 'users';
+    var html = '<div class="table-header"><h2>&#128187; RocksDB 原始数据</h2></div>';
+    html += '<div class="form-group" style="margin:16px 0;">';
+    html += '<label>选择列族：</label>';
+    html += '<select class="form-control" id="dbCfSelect" onchange="App.loadDbData(this.value)" style="width:auto;display:inline-block;">';
+    var cfs = ['users','roles','permissions','policies','menu_tree','sms_codes','captcha_codes','sessions','config','audit_log'];
+    cfs.forEach(function(c) {
+      html += '<option value="' + c + '"' + (c === cf ? ' selected' : '') + '>' + c + '</option>';
+    });
+    html += '</select></div>';
+    html += '<div id="dbDataTable">加载中...</div>';
+    area.innerHTML = html;
+    loadDbData(cf);
+  }
+
+  function loadDbData(cf) {
+    console.log('[DbData] 加载列族:', cf);
+    var container = document.getElementById('dbDataTable');
+    if (!container) return;
+    container.innerHTML = '<div class="loading"><div class="spinner"></div>加载中...</div>';
+    Api.get('/api/admin/db-data?cf=' + encodeURIComponent(cf)).then(function(data) {
+      var items = data.items || [];
+      if (items.length === 0) {
+        container.innerHTML = '<div class="permission-denied"><div class="icon">&#128196;</div><h3>暂无数据</h3></div>';
+        return;
+      }
+      var html = '<div style="overflow-x:auto;"><table><thead><tr><th style="min-width:120px;">Key</th><th style="min-width:200px;">Value</th></tr></thead><tbody>';
+      items.forEach(function(item) {
+        var key = escapeHtml(item.key || '');
+        var val = escapeHtml(item.value || '');
+        html += '<tr><td style="white-space:pre-wrap;word-break:break-all;font-family:monospace;font-size:12px;">' + key + '</td>';
+        html += '<td style="white-space:pre-wrap;word-break:break-all;font-family:monospace;font-size:12px;">' + val + '</td></tr>';
+      });
+      html += '</tbody></table></div>';
+      html += '<p style="margin-top:8px;color:var(--gray-500);font-size:12px;">共 ' + items.length + ' 条记录（最多展示 200 条）</p>';
+      container.innerHTML = html;
+    }).catch(function(err) {
+      console.error('[DbData] 加载失败:', err);
+      container.innerHTML = '<div class="permission-denied"><div class="icon">&#9888;</div><h3>加载失败</h3><p>' + escapeHtml(err.message || '无权访问') + '</p></div>';
+    });
+  }
+
   // ===== Help =====
   function renderHelp(area) {
     console.log('[Help] 加载帮助内容');
@@ -1233,6 +1283,8 @@
     showUserRoles: showUserRoles,
     submitUserRoles: submitUserRoles,
     // Audit
+    // DB Data
+    loadDbData: loadDbData,
     // Help
   };
 
