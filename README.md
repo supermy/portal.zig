@@ -141,6 +141,20 @@ ls -lh videos/demo_*.webm
 - 不同设备视口下的界面自适应效果
 - 普通用户 A/B 登录后的菜单可见性差异与点击鉴权
 
+### 演示视频
+
+PC 端演示：
+
+[videos/demo_pc.webm](file:///Users/moyong/project/ai/perm_menu_db.zig/videos/demo_pc.webm)
+
+iPad 端演示：
+
+[videos/demo_ipad.webm](file:///Users/moyong/project/ai/perm_menu_db.zig/videos/demo_ipad.webm)
+
+Mobile 端演示：
+
+[videos/demo_mobile.webm](file:///Users/moyong/project/ai/perm_menu_db.zig/videos/demo_mobile.webm)
+
 测试覆盖率：
 - 核心路径（rbac/auth/menu/url/json）：100%
 - 基础设施层（store/bus/server）：≥80%
