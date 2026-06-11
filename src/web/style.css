@@ -929,10 +929,62 @@ select.form-control {
   cursor: pointer;
 }
 
+/* ===== iPad / Tablet Responsive ===== */
+@media (max-width: 1024px) and (min-width: 769px) {
+  :root {
+    --sidebar-width: 200px;
+  }
+
+  .sidebar-header {
+    padding: 16px;
+  }
+
+  .sidebar-header h2 {
+    font-size: 16px;
+  }
+
+  .nav-item {
+    padding: 10px 16px;
+    font-size: 13px;
+  }
+
+  .nav-item .nav-icon {
+    margin-right: 8px;
+    font-size: 14px;
+  }
+
+  .content-area {
+    padding: 20px;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .table-header {
+    padding: 14px 16px;
+  }
+
+  table th,
+  table td {
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+
+  .modal {
+    max-width: 480px;
+  }
+
+  .tree-node .tree-node {
+    margin-left: 16px;
+  }
+}
+
 /* ===== Mobile Responsive ===== */
 @media (max-width: 768px) {
   .sidebar {
     transform: translateX(-100%);
+    width: 260px;
   }
 
   .sidebar.open {
@@ -957,6 +1009,9 @@ select.form-control {
 
   table {
     font-size: 13px;
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
   }
 
   table th,
@@ -971,6 +1026,18 @@ select.form-control {
 
   .auth-card {
     padding: 28px 20px;
+  }
+
+  .topbar {
+    padding: 0 16px;
+  }
+
+  .tree-node .tree-node {
+    margin-left: 12px;
+  }
+
+  .btn-group {
+    flex-wrap: wrap;
   }
 }
 

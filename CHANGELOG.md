@@ -2,13 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.1] - 2026-06-11
+
+### Added
+
+- **web/style.css**: 新增 iPad / Tablet 响应式断点（769px–1024px），侧边栏收窄、统计卡片双列、表格自适应
+- **web/style.css**: 移动端（<768px）表格支持横向滚动，按钮组自动换行，顶部栏内边距缩小
+- **browser_video.js**: 多设备演示视频录制脚本，自动生成 PC（1280×720）、iPad（1024×768）、Mobile（375×812）三段视频
+- **browser_video.js**: 视频覆盖完整管理员配置流程（权限创建 → 角色创建 → 权限绑定 → 菜单树创建 → 菜单权限绑定 → 用户创建 → 角色分配）
+
+### Fixed
+
+- **server.zig**: CSP 头 `script-src 'self'` 阻止前端内联事件处理器，放宽为 `script-src 'self' 'unsafe-inline'`，恢复模态框与菜单点击功能
+- **browser_test.js**: 菜单点击测试改用 `page.evaluate` 触发点击并增加等待时间，避免 Playwright 在动态菜单替换时定位失败
+- **browser_test.js**: Toast 内容获取改用 `page.evaluate` 直接读取 DOM，消除 `locator.textContent()` 在元素快速消失时的竞争条件
+
 ## [0.2.0] - 2026-06-11
 
 ### Added
 
 - **server.zig**: 新增 `/api/auth/me` 接口，返回当前登录用户信息（含 `user_id`、`username`）
 - **server.zig**: 新增 `/dashboard`、`/report`、`/settings` 页面路由，用于前端菜单点击鉴权测试
-- **server.zig**: `requirePermission` 支持 admin 用户默认拥有全部权限；系统无任何权限配置时默认放行，解决初始化“鸡生蛋”问题
+- **server.zig**: `requirePermission` 支持 admin 用户默认拥有全部权限；系统无任何权限配置时默认放行，解决初始化"鸡生蛋"问题
 - **rbac.zig**: 新增 `getUserPermissionIds` 函数，收集用户所有权限 ID（含继承），供菜单可见树裁剪使用
 - **menu.zig**: 新增 `getVisibleTree` / `pruneTree` 函数，基于用户权限递归修剪无权限菜单节点
 - **web/app.js**: 新增 `loadUserMenus` / `renderSidebarMenus`，登录后动态加载并渲染用户可见菜单树

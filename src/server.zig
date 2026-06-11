@@ -46,7 +46,7 @@ const log = std.log.scoped(.server);
 
 // ── 安全头常量 ───────────────────────────────────────────────
 
-const HEADER_CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;";
+const HEADER_CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;";
 const HEADER_X_CONTENT_TYPE_OPTIONS = "nosniff";
 const HEADER_X_FRAME_OPTIONS = "DENY";
 
@@ -2132,7 +2132,7 @@ test "security: path traversal rejection" {
 
 test "security: response headers" {
     // 验证安全头常量
-    try std.testing.expect(std.mem.indexOf(u8, HEADER_CONTENT_SECURITY_POLICY, "script-src 'self'") != null);
+    try std.testing.expect(std.mem.indexOf(u8, HEADER_CONTENT_SECURITY_POLICY, "script-src 'self' 'unsafe-inline'") != null);
     try std.testing.expectEqualStrings("nosniff", HEADER_X_CONTENT_TYPE_OPTIONS);
     try std.testing.expectEqualStrings("DENY", HEADER_X_FRAME_OPTIONS);
 }
