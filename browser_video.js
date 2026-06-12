@@ -16,6 +16,9 @@ function makeUnique(base) {
   return base + '_' + Date.now().toString(36);
 }
 
+let currentVoiceScript = [];
+let sceneStartTime = 0;
+
 function resetDatabase() {
   console.log('[Video] Stopping server...');
   try { execSync('pkill -f "perm_menu_server --port 38080"'); } catch (e) {}
@@ -47,6 +50,10 @@ async function waitForToast(page, keyword, timeout = 5000) {
 }
 
 async function showOverlay(page, text, ms = 2000) {
+  if (currentVoiceScript) {
+    const now = Date.now() - sceneStartTime;
+    currentVoiceScript.push({ text, startTime: now, duration: ms });
+  }
   await page.evaluate((txt) => {
     const el = document.createElement('div');
     el.id = '__demo_overlay__';
@@ -87,9 +94,60 @@ async function login(page, username, password) {
   await page.waitForTimeout(800);
 }
 
+async function generateVoiceTrack(script, outputWav) {
+  if (!script || script.length === 0) return false;
+
+  const voiceDir = path.join(VIDEO_DIR, 'voice_tmp');
+  ensureDir(voiceDir);
+
+  // 生成每个语音片段
+  const segments = [];
+  for (let i = 0; i < script.length; i++) {
+    const cue = script[i];
+    const aiffFile = path.join(voiceDir, `seg_${i}.aiff`);
+    const wavFile = path.join(voiceDir, `seg_${i}.wav`);
+    const safeText = cue.text.replace(/"/g, '\\"');
+    try {
+      execSync(`say -v Tingting "${safeText}" -o ${aiffFile}`);
+      execSync(`ffmpeg -y -i ${aiffFile} -acodec pcm_s16le -ar 24000 -ac 1 ${wavFile}`);
+      segments.push({ file: wavFile, startTime: cue.startTime });
+    } catch (e) {
+      console.error('[Voice] Failed to generate segment', i, cue.text);
+    }
+  }
+
+  if (segments.length === 0) return false;
+
+  // 构建 ffmpeg filter_complex：用 adelay 将每个片段放到正确时间点，再用 amix 混合
+  let inputs = '';
+  let filters = '';
+  let mixInputs = '';
+  segments.forEach((seg, i) => {
+    inputs += `-i ${seg.file} `;
+    const delay = seg.startTime;
+    filters += `[${i}:a]adelay=${delay}|${delay}[a${i}];`;
+    mixInputs += `[a${i}]`;
+  });
+  filters += `${mixInputs}amix=inputs=${segments.length}:duration=longest[aout]`;
+
+  const cmd = `ffmpeg -y ${inputs}-filter_complex "${filters}" -map "[aout]" -acodec pcm_s16le -ar 24000 -ac 1 ${outputWav}`;
+  execSync(cmd);
+
+  // 清理临时文件
+  fs.rmSync(voiceDir, { recursive: true, force: true });
+  return true;
+}
+
+async function mergeAudioToVideo(videoFile, audioFile, outputFile) {
+  execSync(`ffmpeg -y -i ${videoFile} -i ${audioFile} -c:v copy -c:a libopus -b:a 64k -shortest ${outputFile}`);
+}
+
 async function recordScene(browser, deviceName, viewport, setupFn) {
   const dir = path.join(VIDEO_DIR, deviceName);
   ensureDir(dir);
+
+  currentVoiceScript = [];
+  sceneStartTime = Date.now();
 
   const context = await browser.newContext({
     recordVideo: { dir, size: { width: viewport.width, height: viewport.height } },
@@ -106,10 +164,24 @@ async function recordScene(browser, deviceName, viewport, setupFn) {
     const latest = files.sort((a, b) =>
       fs.statSync(path.join(dir, b)).mtimeMs - fs.statSync(path.join(dir, a)).mtimeMs
     )[0];
+    const rawVideoPath = path.join(VIDEO_DIR, `demo_${deviceName}_raw.webm`);
     const finalPath = path.join(VIDEO_DIR, `demo_${deviceName}.webm`);
-    fs.renameSync(path.join(dir, latest), finalPath);
-    console.log(`[Video] ${deviceName}: ${finalPath}`);
+    fs.renameSync(path.join(dir, latest), rawVideoPath);
+
+    // 生成语音并合并
+    const voiceWav = path.join(VIDEO_DIR, `demo_${deviceName}_voice.wav`);
+    const hasVoice = await generateVoiceTrack(currentVoiceScript, voiceWav);
+    if (hasVoice) {
+      await mergeAudioToVideo(rawVideoPath, voiceWav, finalPath);
+      fs.unlinkSync(rawVideoPath);
+      fs.unlinkSync(voiceWav);
+      console.log(`[Video+Voice] ${deviceName}: ${finalPath}`);
+    } else {
+      fs.renameSync(rawVideoPath, finalPath);
+      console.log(`[Video] ${deviceName}: ${finalPath}`);
+    }
   }
+  currentVoiceScript = [];
 }
 
 async function adminSetupScene(page, deviceName) {
