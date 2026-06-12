@@ -320,6 +320,17 @@ async function adminSetupScene(page, deviceName) {
 
   await showOverlay(page, '配置完成！', 2000);
 
+  // === View Database (RocksDB raw data) ===
+  await showOverlay(page, '9. 查看数据库原始数据', 2500);
+  await page.evaluate(() => App.navigate('dbdata'));
+  await page.waitForTimeout(1500);
+  await showOverlay(page, 'users 列族数据', 2000);
+  await page.waitForTimeout(1500);
+  await page.selectOption('#dbCfSelect', 'menu_tree');
+  await page.waitForTimeout(1500);
+  await showOverlay(page, 'menu_tree 列族数据', 2000);
+  await page.waitForTimeout(1500);
+
   // Store IDs for verify scene
   page.__demo_ids__ = { U, userA: 'usera_' + U, userB: 'userb_' + U };
 }
