@@ -13,6 +13,17 @@ All notable changes to this project will be documented in this file.
 - **web/app.js**: 新增「数据库」导航视图，通过 `/api/admin/db-data` 展示 RocksDB 各列族的 key-value 数据
 - **web/index.html**: 侧边栏新增「数据库」导航按钮
 - **browser_video.js**: 视频增加用户列表查看、用户角色配置页面操作展示；新增数据库原始数据查看演示（切换 users / menu_tree 列族）
+- **browser_video.js**: 演示视频增加「外部服务」反向代理菜单创建与访问演示
+- **browser_video.js**: 演示视频增加中文语音讲解（macOS `say` + ffmpeg `amix` 合成）
+
+### Fixed
+
+- **server.zig**: 反向代理请求转发时添加正确的 `Host` 头，修复上游服务器返回 400 Bad Request 的问题
+- **browser_video.js**: `resetDatabase()` 采用两级停止策略（SIGTERM + `pgrep`/`kill -9`），确保旧服务器完全退出后再清理数据库，避免 RocksDB 数据重复堆积
+- **browser_video.js**: iPad / Mobile 场景跳过重复的 admin 配置流程，仅展示用户权限验证，避免三段视频内容冗余
+- **browser_video.js**: 语音音量通过 ffmpeg `volume=5.0` 放大至最大
+- **browser_video.js**: 权限/角色/菜单创建后增加列表渲染等待，修复视频中列表数据为空的问题
+- **browser_video.js**: 录制前自动清理数据库，并在前端提交逻辑中增加「ID已存在」中文错误提示
 
 ## [0.2.1] - 2026-06-11
 
