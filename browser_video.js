@@ -128,7 +128,7 @@ async function generateVoiceTrack(script, outputWav) {
     filters += `[${i}:a]adelay=${delay}|${delay}[a${i}];`;
     mixInputs += `[a${i}]`;
   });
-  filters += `${mixInputs}amix=inputs=${segments.length}:duration=longest[aout]`;
+  filters += `${mixInputs}amix=inputs=${segments.length}:duration=longest,volume=5.0[aout]`;
 
   const cmd = `ffmpeg -y ${inputs}-filter_complex "${filters}" -map "[aout]" -acodec pcm_s16le -ar 24000 -ac 1 ${outputWav}`;
   execSync(cmd);
@@ -184,8 +184,8 @@ async function recordScene(browser, deviceName, viewport, setupFn) {
   currentVoiceScript = [];
 }
 
-async function adminSetupScene(page, deviceName) {
-  const U = makeUnique('v');
+async function adminSetupScene(page, deviceName, sharedU) {
+  const U = sharedU || makeUnique('v');
   await showOverlay(page, `${deviceName.toUpperCase()} 设备 - 管理员配置流程`, 2500);
 
   // === Register admin ===
@@ -449,8 +449,8 @@ async function adminSetupScene(page, deviceName) {
   page.__demo_ids__ = { U, userA: 'usera_' + U, userB: 'userb_' + U };
 }
 
-async function userVerifyScene(page, deviceName) {
-  const U = page.__demo_ids__ ? page.__demo_ids__.U : '';
+async function userVerifyScene(page, deviceName, sharedU) {
+  const U = sharedU || (page.__demo_ids__ ? page.__demo_ids__.U : '');
   const ua = U ? 'usera_' + U : 'usera';
   const ub = U ? 'userb_' + U : 'userb';
   const pw = 'usera123';
@@ -515,23 +515,22 @@ async function main() {
   }
 
   const browser = await chromium.launch({ headless: true });
+  const sharedU = makeUnique('v');
 
-  // PC 1280x720
+  // PC 1280x720：完整流程（配置 + 验证）
   await recordScene(browser, 'pc', { width: 1280, height: 720 }, async (page, name) => {
-    await adminSetupScene(page, name);
-    await userVerifyScene(page, name);
+    await adminSetupScene(page, name, sharedU);
+    await userVerifyScene(page, name, sharedU);
   });
 
-  // iPad 1024x768
+  // iPad 1024x768：只展示用户验证，避免重复 admin 配置
   await recordScene(browser, 'ipad', { width: 1024, height: 768 }, async (page, name) => {
-    await adminSetupScene(page, name);
-    await userVerifyScene(page, name);
+    await userVerifyScene(page, name, sharedU);
   });
 
-  // Mobile 375x812
+  // Mobile 375x812：只展示用户验证
   await recordScene(browser, 'mobile', { width: 375, height: 812 }, async (page, name) => {
-    await adminSetupScene(page, name);
-    await userVerifyScene(page, name);
+    await userVerifyScene(page, name, sharedU);
   });
 
   await browser.close();
