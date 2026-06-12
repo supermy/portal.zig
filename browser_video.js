@@ -21,8 +21,21 @@ let sceneStartTime = 0;
 
 function resetDatabase() {
   console.log('[Video] Stopping server...');
+  // 先尝试优雅关闭
   try { execSync('pkill -f "perm_menu_server --port 38080"'); } catch (e) {}
-  try { execSync('sleep 1'); } catch (e) {}
+  try { execSync('sleep 2'); } catch (e) {}
+
+  // 如果进程还在，强制杀死
+  try {
+    const pid = execSync('pgrep -f "perm_menu_server --port 38080"').toString().trim();
+    if (pid) {
+      console.log('[Video] Force killing server PID:', pid);
+      try { execSync('kill -9 ' + pid); } catch (e) {}
+      execSync('sleep 1');
+    }
+  } catch (e) {
+    // 进程已不存在
+  }
 
   console.log('[Video] Clearing database...');
   if (fs.existsSync(DATA_DIR)) {
@@ -38,7 +51,7 @@ function resetDatabase() {
   child.unref();
 
   // 给服务器启动时间
-  execSync('sleep 2');
+  execSync('sleep 3');
 }
 
 async function waitForToast(page, keyword, timeout = 5000) {
