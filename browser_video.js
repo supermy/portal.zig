@@ -1,10 +1,12 @@
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
+const { execSync, spawn } = require('child_process');
 
 const BASE = 'http://127.0.0.1:38080';
 const VIDEO_DIR = path.join(__dirname, 'videos');
+const DATA_DIR = path.join(__dirname, 'data');
+const SERVER_BIN = path.join(__dirname, 'zig-out', 'bin', 'perm_menu_server');
 
 function ensureDir(dir) {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -12,6 +14,28 @@ function ensureDir(dir) {
 
 function makeUnique(base) {
   return base + '_' + Date.now().toString(36);
+}
+
+function resetDatabase() {
+  console.log('[Video] Stopping server...');
+  try { execSync('pkill -f "perm_menu_server --port 38080"'); } catch (e) {}
+  try { execSync('sleep 1'); } catch (e) {}
+
+  console.log('[Video] Clearing database...');
+  if (fs.existsSync(DATA_DIR)) {
+    fs.rmSync(DATA_DIR, { recursive: true, force: true });
+  }
+
+  console.log('[Video] Starting server...');
+  const child = spawn(SERVER_BIN, ['--port', '38080'], {
+    detached: true,
+    stdio: 'ignore',
+    cwd: __dirname
+  });
+  child.unref();
+
+  // 给服务器启动时间
+  execSync('sleep 2');
 }
 
 async function waitForToast(page, keyword, timeout = 5000) {
@@ -399,6 +423,7 @@ async function userVerifyScene(page, deviceName) {
 
 async function main() {
   ensureDir(VIDEO_DIR);
+  resetDatabase();
 
   // Wait for server to be ready
   console.log('[Video] Waiting for server...');

@@ -341,8 +341,12 @@
         closeModal();
         renderView('roles');
       } else {
-        showToast(res.error || '创建失败', 'error');
+        var msg = res.error || '创建失败';
+        if (msg.indexOf('already exists') >= 0) msg = '角色ID已存在';
+        showToast(msg, 'error');
       }
+    }).catch(function(err) {
+      showToast('请求失败: ' + (err.message || '网络错误'), 'error');
     });
   }
 
@@ -517,8 +521,12 @@
         closeModal();
         renderView('permissions');
       } else {
-        showToast(res.error || '创建失败', 'error');
+        var msg = res.error || '创建失败';
+        if (msg.indexOf('already exists') >= 0) msg = '权限ID已存在';
+        showToast(msg, 'error');
       }
+    }).catch(function(err) {
+      showToast('请求失败: ' + (err.message || '网络错误'), 'error');
     });
   }
 
@@ -752,8 +760,12 @@
         closeModal();
         renderView('menus');
       } else {
-        showToast(res.error || '创建失败', 'error');
+        var msg = res.error || '创建失败';
+        if (msg.indexOf('already exists') >= 0) msg = '菜单ID已存在';
+        showToast(msg, 'error');
       }
+    }).catch(function(err) {
+      showToast('请求失败: ' + (err.message || '网络错误'), 'error');
     });
   }
 
