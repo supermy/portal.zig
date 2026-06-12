@@ -123,6 +123,10 @@ async function adminSetupScene(page, deviceName) {
   await page.waitForTimeout(500);
   await page.evaluate(() => App.submitCreatePermission());
   await waitForToast(page, '成功');
+  await page.waitForFunction(() => {
+    const tbody = document.getElementById('permsBody');
+    return tbody && tbody.querySelectorAll('tr').length > 0 && !tbody.querySelector('.table-empty');
+  });
   await showOverlay(page, '权限：查看仪表盘 创建成功', 1500);
 
   await page.evaluate(() => App.showCreatePermission());
@@ -134,6 +138,10 @@ async function adminSetupScene(page, deviceName) {
   await page.waitForTimeout(500);
   await page.evaluate(() => App.submitCreatePermission());
   await waitForToast(page, '成功');
+  await page.waitForFunction(() => {
+    const tbody = document.getElementById('permsBody');
+    return tbody && tbody.querySelectorAll('tr').length >= 2 && !tbody.querySelector('.table-empty');
+  });
   await showOverlay(page, '权限：查看报表 创建成功', 1500);
 
   // === Create Roles ===
@@ -149,6 +157,10 @@ async function adminSetupScene(page, deviceName) {
   await page.waitForTimeout(500);
   await page.evaluate(() => App.submitCreateRole());
   await waitForToast(page, '成功');
+  await page.waitForFunction(() => {
+    const tbody = document.getElementById('rolesBody');
+    return tbody && tbody.querySelectorAll('tr').length > 0 && !tbody.querySelector('.table-empty');
+  });
   await showOverlay(page, '角色A 创建成功', 1500);
 
   await page.evaluate(() => App.showCreateRole());
@@ -159,6 +171,10 @@ async function adminSetupScene(page, deviceName) {
   await page.waitForTimeout(500);
   await page.evaluate(() => App.submitCreateRole());
   await waitForToast(page, '成功');
+  await page.waitForFunction(() => {
+    const tbody = document.getElementById('rolesBody');
+    return tbody && tbody.querySelectorAll('tr').length >= 2 && !tbody.querySelector('.table-empty');
+  });
   await showOverlay(page, '角色B 创建成功', 1500);
 
   // === Assign permissions to roles ===
@@ -284,6 +300,8 @@ async function adminSetupScene(page, deviceName) {
   await showOverlay(page, '用户A / 用户B 创建成功', 1500);
 
   // === View user list ===
+  await page.evaluate(() => App.navigate('users'));
+  await page.waitForTimeout(2000);
   await showOverlay(page, '查看用户列表', 2000);
   await page.waitForTimeout(1500);
 
