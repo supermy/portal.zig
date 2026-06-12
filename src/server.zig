@@ -549,6 +549,8 @@ pub const HttpServer = struct {
                             if (std.mem.eql(u8, entry.key_ptr.*, "Host")) continue;
                             _ = c.evhttp_add_header(proxy_output_headers, entry.key_ptr.*.ptr, entry.value_ptr.*.ptr);
                         }
+                        // 添加正确的 Host 头（上游服务器需要）
+                        _ = c.evhttp_add_header(proxy_output_headers, "Host", host_z);
 
                         // 转换 HTTP 方法
                         const evhttp_cmd: c_uint = switch (ctx.method[0]) {

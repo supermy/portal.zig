@@ -253,6 +253,21 @@ async function adminSetupScene(page, deviceName, sharedU) {
   });
   await showOverlay(page, '权限：查看报表 创建成功', 1500);
 
+  await page.evaluate(() => App.showCreatePermission());
+  await page.waitForTimeout(600);
+  await page.fill('#permId', 'perm_ext_' + U);
+  await page.fill('#permName', '访问外部服务');
+  await page.fill('#permResource', '/ext');
+  await page.fill('#permAction', 'GET');
+  await page.waitForTimeout(500);
+  await page.evaluate(() => App.submitCreatePermission());
+  await waitForToast(page, '成功');
+  await page.waitForFunction(() => {
+    const tbody = document.getElementById('permsBody');
+    return tbody && tbody.querySelectorAll('tr').length >= 3 && !tbody.querySelector('.table-empty');
+  });
+  await showOverlay(page, '权限：访问外部服务 创建成功', 1500);
+
   // === Create Roles ===
   await page.evaluate(() => App.navigate('roles'));
   await page.waitForTimeout(1200);
@@ -306,11 +321,13 @@ async function adminSetupScene(page, deviceName, sharedU) {
     if (cb1) cb1.checked = true;
     var cb2 = document.querySelector('#rolePermList input[value^="perm_rep_"]');
     if (cb2) cb2.checked = true;
+    var cb3 = document.querySelector('#rolePermList input[value^="perm_ext_"]');
+    if (cb3) cb3.checked = true;
   });
   await page.waitForTimeout(400);
   await page.evaluate((rid) => App.submitRolePermissions(rid), 'role_b_' + U);
   await waitForToast(page, '成功');
-  await showOverlay(page, '角色B ← 仪表盘+报表权限', 1500);
+  await showOverlay(page, '角色B ← 仪表盘+报表+外部服务权限', 1500);
 
   // === Create Menu Tree ===
   await page.evaluate(() => App.navigate('menus'));
@@ -349,6 +366,18 @@ async function adminSetupScene(page, deviceName, sharedU) {
   await waitForToast(page, '成功');
   await showOverlay(page, '报表中心菜单 创建成功', 1200);
 
+  await page.evaluate((pid) => App.showCreateMenu(pid), 'menu_root_' + U);
+  await page.waitForTimeout(600);
+  await page.fill('#menuId', 'menu_ext_' + U);
+  await page.fill('#menuName', '外部服务');
+  await page.fill('#menuPath', '/ext');
+  await page.fill('#menuIcon', 'globe');
+  await page.fill('#menuExternalUrl', 'http://httpbin.org/get');
+  await page.waitForTimeout(500);
+  await page.evaluate(() => App.submitCreateMenu());
+  await waitForToast(page, '成功');
+  await showOverlay(page, '外部服务菜单 创建成功', 1200);
+
   // === Bind permissions to menus ===
   await showOverlay(page, '6. 菜单绑定权限', 2000);
   await page.evaluate((mid) => App.showMenuPermissions(mid), 'menu_dash_' + U);
@@ -372,6 +401,17 @@ async function adminSetupScene(page, deviceName, sharedU) {
   await page.evaluate((mid) => App.submitMenuPermissions(mid), 'menu_rep_' + U);
   await waitForToast(page, '成功');
   await showOverlay(page, '报表菜单 ← 报表权限', 1200);
+
+  await page.evaluate((mid) => App.showMenuPermissions(mid), 'menu_ext_' + U);
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const cb = document.querySelector('#menuPermList input[value^="perm_ext_"]');
+    if (cb) cb.checked = true;
+  });
+  await page.waitForTimeout(400);
+  await page.evaluate((mid) => App.submitMenuPermissions(mid), 'menu_ext_' + U);
+  await waitForToast(page, '成功');
+  await showOverlay(page, '外部服务菜单 ← 外部服务权限', 1200);
 
   // === Create normal users ===
   await page.evaluate(() => App.navigate('users'));
@@ -495,6 +535,14 @@ async function userVerifyScene(page, deviceName, sharedU) {
   await page.waitForTimeout(1200);
   await waitForToast(page, '成功');
   await showOverlay(page, '点击报表中心 → 访问成功', 2000);
+
+  await page.evaluate(() => {
+    const btn = document.querySelector('button[data-menu-id^="menu_ext_"]');
+    if (btn) btn.click();
+  });
+  await page.waitForTimeout(1500);
+  await waitForToast(page, '成功');
+  await showOverlay(page, '点击外部服务 → 反向代理访问成功', 2000);
 
   // === User A 403 ===
   await login(page, ua, pw);
